@@ -2,76 +2,59 @@ package userservice
 
 import (
 	"fmt"
-	"hwproject/internal/domain/users/models"
-	"hwproject/internal/repository/inmemory"
+	UsersInMemory "hwproject/internal/domain/users/models"
 
 	"golang.org/x/crypto/bcrypt"
 )
 
-func GetInMemoryUsers() []models.User {
-	return inmemory.Users
+type UserStorage interface {
+	GetUsers() map[string]UsersInMemory.User
+	CreateUser(user UsersInMemory.User) (UsersInMemory.User, error)
+	GetUser(userID string) (UsersInMemory.User, error)
+	UpdateUser(user UsersInMemory.User) (UsersInMemory.User, error)
+	DeleteUser(userID string) (UsersInMemory.User, error)
+	GetUserForAuth(user UsersInMemory.UserRequest) (UsersInMemory.User, error)
 }
 
-func CreateInMemoryUser(newData models.User) (models.User, error) {
-	for _, v := range inmemory.Users {
-		if newData.Email == v.Email {
-			return models.User{}, fmt.Errorf("user with email %s already exists", newData.Email)
-		}
-	}
+type UserService struct {
+	db UserStorage
+}
 
-	hash, err := bcrypt.GenerateFromPassword([]byte(newData.Password), bcrypt.DefaultCost)
+func NewUserService(db UserStorage) *UserService {
+	return &UserService{
+		db: db,
+	}
+}
+
+func (us *UserService) LoginUser(userReq UsersInMemory.UserRequest) (UsersInMemory.User, error) {
+	userInDB, err := us.db.GetUserForAuth(userReq)
 	if err != nil {
-		return models.User{}, fmt.Errorf("failed to hash password: %v", err)
+		return UsersInMemory.User{}, err
 	}
 
-	newData.Password = string(hash)
-	newData.ID = len(inmemory.Users) + 1
+	if err := bcrypt.CompareHashAndPassword([]byte(userInDB.Password), []byte(userReq.Password)); err != nil {
+		return UsersInMemory.User{}, fmt.Errorf("invalid password")
+	}
 
-	inmemory.Users = append(inmemory.Users, newData)
+	fmt.Println(userInDB)
 
-	return newData, nil
+	return userInDB, nil
 }
 
-func GetInMemoryUser(userID int) (*models.User, error) {
-	for i := range inmemory.Users {
-		if userID == inmemory.Users[i].ID {
-			return &inmemory.Users[i], nil
-		}
-	}
-	return nil, fmt.Errorf("task with ID %d not found", userID)
-}
+func (us *UserService) CreateUser(user UsersInMemory.User) (UsersInMemory.User, error) {
 
-func UpdateInMemoryUser(newData models.User) (*models.User, error) {
-	for i, v := range inmemory.Users {
-		if v.ID == newData.ID {
-			inmemory.Users[i] = newData
-			return &inmemory.Users[i], nil
-		}
+	hash, err := bcrypt.GenerateFromPassword([]byte(user.Password), bcrypt.DefaultCost)
+	if err != nil {
+		return UsersInMemory.User{}, err
 	}
-	return nil, fmt.Errorf("task with ID %d not found", newData.ID)
-}
+	user.Password = string(hash)
 
-func DeleteInMemoryUser(userID int) (*models.User, error) {
-	for i := range inmemory.Users {
-		if inmemory.Users[i].ID == userID {
-			deletedTask := inmemory.Users[i]
-			inmemory.Users = append(inmemory.Users[:i], inmemory.Users[i+1:]...)
-			return &deletedTask, nil
-		}
+	createdUser, err := us.db.CreateUser(user)
+	if err != nil {
+		return UsersInMemory.User{}, err
 	}
-	return nil, fmt.Errorf("task with ID %d not found", userID)
-}
 
-func LoginInMemoryUser(newData models.UserReq) (string, error) {
-	for i := range inmemory.Users {
-		v := &inmemory.Users[i]
-		if newData.Email == v.Email {
+	fmt.Println(createdUser)
 
-			if err := bcrypt.CompareHashAndPassword([]byte(v.Password), []byte(newData.Password)); err != nil {
-				return "", fmt.Errorf("incorrect login or password")
-			}
-			return "registered", nil
-		}
-	}
-	return "", fmt.Errorf("incorrect login or password")
+	return createdUser, nil
 }

@@ -1,10 +1,22 @@
 package inmemory
 
 import (
-	TasksinMemory "hwproject/internal/domain/tasks/models"
-	UsersInMemory "hwproject/internal/domain/users/models"
+	TaskDomain "hwproject/internal/domain/tasks/models"
+	UserDomain "hwproject/internal/domain/users/models"
 )
 
-var Tasks []TasksinMemory.Task
+// var Tasks []TasksInMemory.Task
 
-var Users []UsersInMemory.User
+// var Users []UsersInMemory.User
+
+type Storage struct {
+	tasks map[string]TaskDomain.Task
+	users map[string]UserDomain.User
+}
+
+func NewInmemoryStorage() *Storage {
+	return &Storage{
+		tasks: make(map[string]TaskDomain.Task),
+		users: make(map[string]UserDomain.User),
+	}
+}

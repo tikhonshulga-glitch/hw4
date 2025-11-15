@@ -3,20 +3,57 @@ package server
 import (
 	"fmt"
 	"hwproject/internal"
+	TaskDomain "hwproject/internal/domain/tasks/models"
+	UserDomain "hwproject/internal/domain/users/models"
+	"hwproject/internal/server/auth"
 	"net/http"
+	"time"
 )
 
-type RentAPI struct {
-	srv *http.Server
+type StorageInterface interface {
+	TaskStorage
+	UserStorage
 }
 
-func NewServer(cfg internal.Config) *RentAPI {
+type TaskStorage interface {
+	GetTasks() map[string]TaskDomain.Task
+	CreateTask(task TaskDomain.Task) (TaskDomain.Task, error)
+	GetTask(taskID string) (TaskDomain.Task, error)
+	UpdateTask(task TaskDomain.Task) (TaskDomain.Task, error)
+	DeleteTask(taskID string) (TaskDomain.Task, error)
+}
+
+type UserStorage interface {
+	GetUsers() map[string]UserDomain.User
+	CreateUser(user UserDomain.User) (UserDomain.User, error)
+	GetUser(userID string) (UserDomain.User, error)
+	UpdateUser(user UserDomain.User) (UserDomain.User, error)
+	DeleteUser(userID string) (UserDomain.User, error)
+	GetUserForAuth(user UserDomain.UserRequest) (UserDomain.User, error)
+}
+
+type RentAPI struct {
+	srv       *http.Server
+	db        StorageInterface
+	jwtSigner auth.HS256Signer
+}
+
+func NewServer(cfg internal.Config, db StorageInterface) *RentAPI {
+	signer := auth.HS256Signer{
+		Secret:     []byte("UltraH@rdSecretKey123"),
+		Issuer:     "todo-service",
+		Audience:   "todo-user",
+		AccessTTL:  15 * time.Minute,
+		RefreshTTL: 24 * 7 * time.Minute,
+	}
 	httpSrv := http.Server{
 		Addr: fmt.Sprintf("%s:%d", cfg.Host, cfg.Port),
 	}
 
 	api := RentAPI{
-		srv: &httpSrv,
+		srv:       &httpSrv,
+		db:        db,
+		jwtSigner: signer,
 	}
 
 	api.configRouter()
@@ -91,12 +128,12 @@ func (api *RentAPI) configRouter() {
 		api.GetUsers(w, r)
 	})
 
-	router.HandleFunc("/users/,", func(w http.ResponseWriter, r *http.Request) {
+	router.HandleFunc("/users/", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		api.GetUsers(w, r)
+		api.GetUser(w, r)
 	})
 
 	router.HandleFunc("/users/create", func(w http.ResponseWriter, r *http.Request) {
@@ -128,6 +165,7 @@ func (api *RentAPI) configRouter() {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
+		api.LoginUser(w, r)
 	})
 
 	router.HandleFunc("/users/profile", func(w http.ResponseWriter, r *http.Request) {
@@ -135,6 +173,7 @@ func (api *RentAPI) configRouter() {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
+		api.ProfileUser(w, r)
 	})
 
 	router.HandleFunc("/test", func(w http.ResponseWriter, r *http.Request) {

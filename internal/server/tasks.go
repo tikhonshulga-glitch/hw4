@@ -2,8 +2,7 @@ package server
 
 import (
 	"encoding/json"
-	"hwproject/internal/domain/tasks/models"
-	"hwproject/internal/service/taskservice"
+	TaskDomain "hwproject/internal/domain/tasks/models"
 	"net/http"
 	"strconv"
 	"strings"
@@ -11,21 +10,27 @@ import (
 
 func (srv *RentAPI) GetTasks(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	tasks := taskservice.GetInMemoryTasks()
+	tasksMap := srv.db.GetTasks()
 
-	json.NewEncoder(w).Encode(tasks)
+	taskSlice := make([]TaskDomain.Task, 0, len(tasksMap))
+
+	for _, task := range tasksMap {
+		taskSlice = append(taskSlice, task)
+	}
+
+	json.NewEncoder(w).Encode(taskSlice)
 
 }
 
 func (srv *RentAPI) CreateTask(w http.ResponseWriter, r *http.Request) {
-	var newTask models.Task
+	var newTask TaskDomain.Task
 
 	if err := json.NewDecoder(r.Body).Decode(&newTask); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 
-	createdTask, err := taskservice.CreateInMemoryTask(newTask)
+	createdTask, err := srv.db.CreateTask(newTask)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
@@ -44,7 +49,7 @@ func (srv *RentAPI) GetTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	task, err := taskservice.GetInMemoryTask(id)
+	task, err := srv.db.GetTask(strconv.Itoa(id))
 	if err != nil {
 		http.Error(w, "Task not found", http.StatusNotFound)
 		return
@@ -62,16 +67,16 @@ func (srv *RentAPI) UpdateTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var updatedTask models.Task
+	var updatedTask TaskDomain.Task
 
 	if err := json.NewDecoder(r.Body).Decode(&updatedTask); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 
-	updatedTask.ID = id
+	updatedTask.ID = strconv.Itoa(id)
 
-	updatedTaskPtr, err := taskservice.UpdateInMemoryTask(updatedTask)
+	updatedTaskPtr, err := srv.db.UpdateTask(updatedTask)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
@@ -89,7 +94,7 @@ func (srv *RentAPI) DeleteTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	deletedTask, err := taskservice.DeleteInMemoryTask(id)
+	deletedTask, err := srv.db.DeleteTask(strconv.Itoa(id))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
