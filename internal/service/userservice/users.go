@@ -2,18 +2,18 @@ package userservice
 
 import (
 	"fmt"
-	UsersInMemory "hwproject/internal/domain/users/models"
+	UserDomain "hwproject/internal/domain/users/models"
 
 	"golang.org/x/crypto/bcrypt"
 )
 
 type UserStorage interface {
-	GetUsers() map[string]UsersInMemory.User
-	CreateUser(user UsersInMemory.User) (UsersInMemory.User, error)
-	GetUser(userID string) (UsersInMemory.User, error)
-	UpdateUser(user UsersInMemory.User) (UsersInMemory.User, error)
-	DeleteUser(userID string) (UsersInMemory.User, error)
-	GetUserForAuth(user UsersInMemory.UserRequest) (UsersInMemory.User, error)
+	GetUsers() map[string]UserDomain.User
+	CreateUser(user UserDomain.User) (UserDomain.User, error)
+	GetUser(userUID string) (UserDomain.User, error)
+	UpdateUser(user UserDomain.User) (UserDomain.User, error)
+	DeleteUser(userUID string) (UserDomain.User, error)
+	GetUserForAuth(user UserDomain.UserRequest) (UserDomain.User, error)
 }
 
 type UserService struct {
@@ -26,14 +26,14 @@ func NewUserService(db UserStorage) *UserService {
 	}
 }
 
-func (us *UserService) LoginUser(userReq UsersInMemory.UserRequest) (UsersInMemory.User, error) {
+func (us *UserService) LoginUser(userReq UserDomain.UserRequest) (UserDomain.User, error) {
 	userInDB, err := us.db.GetUserForAuth(userReq)
 	if err != nil {
-		return UsersInMemory.User{}, err
+		return UserDomain.User{}, err
 	}
 
 	if err := bcrypt.CompareHashAndPassword([]byte(userInDB.Password), []byte(userReq.Password)); err != nil {
-		return UsersInMemory.User{}, fmt.Errorf("invalid password")
+		return UserDomain.User{}, fmt.Errorf("invalid password")
 	}
 
 	fmt.Println(userInDB)
@@ -41,17 +41,16 @@ func (us *UserService) LoginUser(userReq UsersInMemory.UserRequest) (UsersInMemo
 	return userInDB, nil
 }
 
-func (us *UserService) CreateUser(user UsersInMemory.User) (UsersInMemory.User, error) {
-
+func (us *UserService) CreateUser(user UserDomain.User) (UserDomain.User, error) {
 	hash, err := bcrypt.GenerateFromPassword([]byte(user.Password), bcrypt.DefaultCost)
 	if err != nil {
-		return UsersInMemory.User{}, err
+		return UserDomain.User{}, err
 	}
 	user.Password = string(hash)
 
 	createdUser, err := us.db.CreateUser(user)
 	if err != nil {
-		return UsersInMemory.User{}, err
+		return UserDomain.User{}, err
 	}
 
 	fmt.Println(createdUser)

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"hwproject/internal"
 	"hwproject/internal/repository/db"
-	_ "hwproject/internal/repository/inmemory"
+	"hwproject/internal/repository/inmemory"
 	"hwproject/internal/server"
 	"log"
 
@@ -13,29 +13,47 @@ import (
 )
 
 func main() {
-	fmt.Println("Server started ...")
-
-	// Чтение конфигурации
+	fmt.Println("Server starting...")
 	cfg := internal.ReadConfig()
 
-	// Создание хранилища
-	// db := inmemory.NewInmemoryStorage()
+	var storage server.StorageInterface
+	var storageType string
 
+	// Всегда создаем in-memory хранилище с JSON
+	memStorage := inmemory.NewInmemoryStorage("storage.json") // ← ПЕРЕДАЕМ ПУТЬ
+
+	// Пытаемся подключиться к PostgreSQL
+	fmt.Println("Connecting to PostgreSQL...")
 	database, err := db.NewStorage(cfg.DSN)
-
 	if err != nil {
-		log.Fatal(err)
+		log.Printf("Failed to connect to PostgreSQL: %v", err)
+		log.Println("Using in-memory storage with JSON persistence...")
+		storage = memStorage
+		storageType = "inmemory"
+	} else {
+		log.Println("Successfully connected to PostgreSQL!")
+
+		// ⭐⭐⭐ СИНХРОНИЗИРУЕМ ДАННЫЕ ИЗ JSON В БД ⭐⭐⭐
+		if err := memStorage.SyncToDatabase(database); err != nil {
+			log.Printf("Failed to sync data to database: %v", err)
+		} else {
+			log.Println("Data successfully synced from JSON to database!")
+		}
+
+		storage = database
+		storageType = "database"
+
+		// Миграции
+		if err := db.Migrations(cfg.DSN, cfg.MigratePath); err != nil {
+			log.Printf("Migrations failed: %v", err)
+		}
 	}
 
-	if err := db.Migrations(cfg.DSN, cfg.MigratePath); err != nil {
-		log.Fatal(err)
-	}
+	log.Printf("Using %s storage", storageType)
+	srv := server.NewServer(cfg, storage)
+	log.Println("Server is running...")
 
-	// Создание сервера с конфигом и хранилищем
-	srv := server.NewServer(cfg, database)
-
-	// Запуск сервера
 	if err := srv.Run(); err != nil {
-		panic(err)
+		log.Fatalf("Server failed: %v", err)
 	}
 }

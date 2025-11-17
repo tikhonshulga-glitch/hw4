@@ -5,7 +5,6 @@ import (
 	UserDomain "hwproject/internal/domain/users/models"
 	UsersService "hwproject/internal/service/userservice"
 	"net/http"
-	"strconv"
 	"strings"
 )
 
@@ -44,15 +43,9 @@ func (srv *RentAPI) CreateUser(w http.ResponseWriter, r *http.Request) {
 }
 
 func (srv *RentAPI) GetUser(w http.ResponseWriter, r *http.Request) {
-	idStr := strings.TrimPrefix(r.URL.Path, "/users/")
-	id, err := strconv.Atoi(idStr)
+	userUID := strings.TrimPrefix(r.URL.Path, "/users/")
 
-	if err != nil {
-		http.Error(w, "Invalid user ID", http.StatusBadRequest)
-		return
-	}
-
-	user, err := srv.db.GetUser(strconv.Itoa(id))
+	user, err := srv.db.GetUser(userUID)
 	if err != nil {
 		http.Error(w, "User not found", http.StatusNotFound)
 		return
@@ -63,13 +56,7 @@ func (srv *RentAPI) GetUser(w http.ResponseWriter, r *http.Request) {
 }
 
 func (srv *RentAPI) UpdateUser(w http.ResponseWriter, r *http.Request) {
-	idStr := strings.TrimPrefix(r.URL.Path, "/users/update/")
-	id, err := strconv.Atoi(idStr)
-
-	if err != nil {
-		http.Error(w, "Invalid user ID", http.StatusNotFound)
-		return
-	}
+	userUID := strings.TrimPrefix(r.URL.Path, "/users/update/")
 
 	var updatedUser UserDomain.User
 
@@ -78,7 +65,7 @@ func (srv *RentAPI) UpdateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	updatedUser.ID = strconv.Itoa(id)
+	updatedUser.UID = userUID
 
 	updatedUserPtr, err := srv.db.UpdateUser(updatedUser)
 	if err != nil {
@@ -88,19 +75,12 @@ func (srv *RentAPI) UpdateUser(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(updatedUserPtr)
-
 }
 
 func (srv *RentAPI) DeleteUser(w http.ResponseWriter, r *http.Request) {
-	idStr := strings.TrimPrefix(r.URL.Path, "/users/delete/")
+	userUID := strings.TrimPrefix(r.URL.Path, "/users/delete/")
 
-	id, err := strconv.Atoi(idStr)
-	if err != nil {
-		http.Error(w, "Invalid task ID", http.StatusBadRequest)
-		return
-	}
-
-	deletedUser, err := srv.db.DeleteUser(strconv.Itoa(id))
+	deletedUser, err := srv.db.DeleteUser(userUID)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
@@ -108,7 +88,6 @@ func (srv *RentAPI) DeleteUser(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(deletedUser)
-
 }
 
 func (srv *RentAPI) LoginUser(w http.ResponseWriter, r *http.Request) {
@@ -127,20 +106,31 @@ func (srv *RentAPI) LoginUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	access, err := srv.jwtSigner.NewAccessToken(user.ID)
-
+	access, err := srv.jwtSigner.NewAccessToken(user.UID)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusServiceUnavailable)
 		return
 	}
 
-	refresh, err := srv.jwtSigner.NewRefreshToken(user.ID)
-
+	refresh, err := srv.jwtSigner.NewRefreshToken(user.UID)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusServiceUnavailable)
 		return
 	}
 
+	// access_token в cookie
+	http.SetCookie(w, &http.Cookie{
+		Name:     "auth_token", // Для middleware
+		Value:    access,
+		Path:     "/",
+		Domain:   "localhost",
+		MaxAge:   60 * 60 * 24,
+		HttpOnly: true,
+		Secure:   false,
+		SameSite: http.SameSiteLaxMode,
+	})
+
+	// Существующий refresh_token
 	http.SetCookie(w, &http.Cookie{
 		Name:     "refresh_token",
 		Value:    refresh,
@@ -158,7 +148,6 @@ func (srv *RentAPI) LoginUser(w http.ResponseWriter, r *http.Request) {
 		"user":   user,
 		"access": access,
 	})
-
 }
 
 func (srv *RentAPI) ProfileUser(w http.ResponseWriter, r *http.Request) {
@@ -182,7 +171,7 @@ func (srv *RentAPI) ProfileUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	user, err := srv.db.GetUser(claims.UserID)
+	user, err := srv.db.GetUser(claims.UserUID)
 	if err != nil {
 		http.Error(w, "User not found", http.StatusNotFound)
 		return

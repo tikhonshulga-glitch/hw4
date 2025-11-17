@@ -6,6 +6,7 @@ import (
 	TaskDomain "hwproject/internal/domain/tasks/models"
 	UserDomain "hwproject/internal/domain/users/models"
 	"hwproject/internal/server/auth"
+	"hwproject/internal/server/middleware"
 	"net/http"
 	"time"
 )
@@ -16,11 +17,11 @@ type StorageInterface interface {
 }
 
 type TaskStorage interface {
-	GetTasks() map[string]TaskDomain.Task
-	CreateTask(task TaskDomain.Task) (TaskDomain.Task, error)
-	GetTask(taskID string) (TaskDomain.Task, error)
-	UpdateTask(task TaskDomain.Task) (TaskDomain.Task, error)
-	DeleteTask(taskID string) (TaskDomain.Task, error)
+	CreateTask(task TaskDomain.Task, userUID string) (TaskDomain.Task, error)
+	GetTasks(userUID string) (map[string]TaskDomain.Task, error)
+	GetTask(taskID string, userUID string) (TaskDomain.Task, error)
+	UpdateTask(task TaskDomain.Task, userUID string) (TaskDomain.Task, error)
+	DeleteTask(taskID string, userUID string) (TaskDomain.Task, error)
 }
 
 type UserStorage interface {
@@ -73,62 +74,21 @@ func (api *RentAPI) ShutDown() error {
 func (api *RentAPI) configRouter() {
 	router := http.NewServeMux()
 
-	router.HandleFunc("/tasks", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet {
-			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
-
-		api.GetTasks(w, r)
-
-	})
-
-	router.HandleFunc("/tasks/", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet {
-			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
-		api.GetTask(w, r)
-	})
-
-	router.HandleFunc("/tasks/create", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
-
-		api.CreateTask(w, r)
-	})
-
-	router.HandleFunc("/tasks/update/", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPut {
-			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
-
-		api.UpdateTask(w, r)
-
-	})
-
-	router.HandleFunc("/tasks/delete/", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodDelete {
-			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
-
-		api.DeleteTask(w, r)
-	})
+	router.HandleFunc("/tasks", middleware.AuthMiddleware(api.jwtSigner)(api.GetTasks))
+	router.HandleFunc("/tasks/", middleware.AuthMiddleware(api.jwtSigner)(api.GetTask))
+	router.HandleFunc("/tasks/create", middleware.AuthMiddleware(api.jwtSigner)(api.CreateTask))
+	router.HandleFunc("/tasks/update/", middleware.AuthMiddleware(api.jwtSigner)(api.UpdateTask))
+	router.HandleFunc("/tasks/delete/", middleware.AuthMiddleware(api.jwtSigner)(api.DeleteTask))
 
 	router.HandleFunc("/users", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-
 		api.GetUsers(w, r)
 	})
 
-	router.HandleFunc("/users/", func(w http.ResponseWriter, r *http.Request) {
+	router.HandleFunc("/users/{uid}", func(w http.ResponseWriter, r *http.Request) { // ← ИЗМЕНИЛ
 		if r.Method != http.MethodGet {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
@@ -144,7 +104,7 @@ func (api *RentAPI) configRouter() {
 		api.CreateUser(w, r)
 	})
 
-	router.HandleFunc("/users/update/", func(w http.ResponseWriter, r *http.Request) {
+	router.HandleFunc("/users/update/{uid}", func(w http.ResponseWriter, r *http.Request) { // ← ИЗМЕНИЛ
 		if r.Method != http.MethodPut {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
@@ -152,7 +112,7 @@ func (api *RentAPI) configRouter() {
 		api.UpdateUser(w, r)
 	})
 
-	router.HandleFunc("/users/delete/", func(w http.ResponseWriter, r *http.Request) {
+	router.HandleFunc("/users/delete/{uid}", func(w http.ResponseWriter, r *http.Request) { // ← ИЗМЕНИЛ
 		if r.Method != http.MethodDelete {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
@@ -168,13 +128,7 @@ func (api *RentAPI) configRouter() {
 		api.LoginUser(w, r)
 	})
 
-	router.HandleFunc("/users/profile", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet {
-			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
-		api.ProfileUser(w, r)
-	})
+	router.HandleFunc("/users/profile", middleware.AuthMiddleware(api.jwtSigner)(api.ProfileUser))
 
 	router.HandleFunc("/test", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {

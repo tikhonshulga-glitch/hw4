@@ -9,11 +9,10 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
-
 type Claims struct {
 	jwt.RegisteredClaims
 
-	UserID string `json:"user_id"`
+	UserUID string `json:"user_uid"`
 }
 
 type HS256Signer struct {
@@ -25,18 +24,18 @@ type HS256Signer struct {
 }
 
 func generateJTI() string {
-	b := make([]byte, 16) //nolint:mnd // use once
+	b := make([]byte, 16)
 	_, _ = rand.Read(b)
 	return hex.EncodeToString(b)
 }
 
-func (s HS256Signer) NewAccessToken(userID string) (string, error) {
+func (s HS256Signer) NewAccessToken(userUID string) (string, error) {
 	now := time.Now()
 	claims := Claims{
-		UserID: userID,
+		UserUID: userUID,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Issuer:    s.Issuer,
-			Subject:   userID,
+			Subject:   userUID,
 			Audience:  jwt.ClaimStrings{s.Audience},
 			ExpiresAt: jwt.NewNumericDate(now.Add(s.AccessTTL)),
 			IssuedAt:  jwt.NewNumericDate(now),
