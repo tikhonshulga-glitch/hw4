@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"time"
 
 	"github.com/golang-migrate/migrate/v4"
 	"github.com/jackc/pgx/v5"
@@ -15,10 +16,25 @@ type Storage struct {
 	taskStorage
 }
 
+// Добавлена логика с ожиданием когда сервис достучится до Postgres
 func NewStorage(connStr string) (*Storage, error) {
-	db, err := pgx.Connect(context.Background(), connStr)
+	var db *pgx.Conn
+	var err error
+
+	// 10 попыток подключения с интервалом 2 сек
+	for i := 1; i <= 10; i++ {
+		db, err = pgx.Connect(context.Background(), connStr)
+		if err == nil {
+			fmt.Println("Connected to PostgreSQL!")
+			break
+		}
+
+		log.Printf("Postgres not ready (attempt %d/10): %v", i, err)
+		time.Sleep(2 * time.Second)
+	}
+
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("failed to connect to postgres: %w", err)
 	}
 
 	return &Storage{
@@ -30,20 +46,37 @@ func NewStorage(connStr string) (*Storage, error) {
 func Migrations(dsn string, migratePath string) error {
 	mPath := fmt.Sprintf("file://%s", migratePath)
 
-	m, err := migrate.New(mPath, dsn)
-	if err != nil {
-		return err
-	}
+	var m *migrate.Migrate
+	var err error
 
-	if err := m.Up(); err != nil {
-		if !errors.Is(err, migrate.ErrNoChange) {
-			return err
+	// Пробуем создать мигратор (часто падает, если БД не готова)
+	for i := 1; i <= 10; i++ {
+		m, err = migrate.New(mPath, dsn)
+		if err == nil {
+			break
 		}
-		log.Println("Database already update")
+
+		log.Printf("Migrate not ready (attempt %d/10): %v", i, err)
+		time.Sleep(2 * time.Second)
 	}
 
-	log.Println("Migration comleted")
-	return nil
+	if err != nil {
+		return fmt.Errorf("failed to init migrate: %w", err)
+	}
+
+	// Пробуем применить миграции
+	for i := 1; i <= 10; i++ {
+		err = m.Up()
+		if err == nil || errors.Is(err, migrate.ErrNoChange) {
+			log.Println("Migrations applied")
+			return nil
+		}
+
+		log.Printf("Migration fail (attempt %d/10): %v", i, err)
+		time.Sleep(2 * time.Second)
+	}
+
+	return fmt.Errorf("failed to apply migrations: %w", err)
 }
 
 // import (

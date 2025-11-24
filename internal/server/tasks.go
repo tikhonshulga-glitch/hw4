@@ -18,7 +18,7 @@ func (srv *RentAPI) GetTasks(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	tasksMap, err := srv.db.GetTasks(userUID) // ПЕРЕДАЕМ userUID
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
 		return
 	}
 
@@ -40,13 +40,13 @@ func (srv *RentAPI) CreateTask(w http.ResponseWriter, r *http.Request) {
 
 	var newTask TaskDomain.Task
 	if err := json.NewDecoder(r.Body).Decode(&newTask); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		http.Error(w, "Invalid request body", http.StatusBadRequest)
 		return
 	}
 
 	createdTask, err := srv.db.CreateTask(newTask, userUID) // ПЕРЕДАЕМ userUID
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
 		return
 	}
 
@@ -89,7 +89,7 @@ func (srv *RentAPI) UpdateTask(w http.ResponseWriter, r *http.Request) {
 
 	var updatedTask TaskDomain.Task
 	if err := json.NewDecoder(r.Body).Decode(&updatedTask); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
 		return
 	}
 
@@ -118,7 +118,7 @@ func (srv *RentAPI) DeleteTask(w http.ResponseWriter, r *http.Request) {
 
 	deletedTask, err := srv.db.DeleteTask(taskID, userUID) // ПЕРЕДАЕМ userUID
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusNotFound)
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
 		return
 	}
 

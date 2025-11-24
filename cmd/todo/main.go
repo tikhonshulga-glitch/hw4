@@ -24,7 +24,7 @@ func main() {
 
 	// Пытаемся подключиться к PostgreSQL
 	fmt.Println("Connecting to PostgreSQL...")
-	database, err := db.NewStorage(cfg.DSN)
+	database, err := db.NewStorage(cfg.DNS)
 	if err != nil {
 		log.Printf("Failed to connect to PostgreSQL: %v", err)
 		log.Println("Using in-memory storage with JSON persistence...")
@@ -33,7 +33,7 @@ func main() {
 	} else {
 		log.Println("Successfully connected to PostgreSQL!")
 
-		// ⭐⭐⭐ СИНХРОНИЗИРУЕМ ДАННЫЕ ИЗ JSON В БД ⭐⭐⭐
+		// СИНХРОНИЗИРУЕМ ДАННЫЕ ИЗ JSON В БД
 		if err := memStorage.SyncToDatabase(database); err != nil {
 			log.Printf("Failed to sync data to database: %v", err)
 		} else {
@@ -44,7 +44,7 @@ func main() {
 		storageType = "database"
 
 		// Миграции
-		if err := db.Migrations(cfg.DSN, cfg.MigratePath); err != nil {
+		if err := db.Migrations(cfg.DNS, cfg.MigratePath); err != nil {
 			log.Printf("Migrations failed: %v", err)
 		}
 	}

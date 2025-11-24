@@ -67,10 +67,6 @@ func (api *RentAPI) Run() error {
 	return api.srv.ListenAndServe()
 }
 
-func (api *RentAPI) ShutDown() error {
-	return nil
-}
-
 func (api *RentAPI) configRouter() {
 	router := http.NewServeMux()
 

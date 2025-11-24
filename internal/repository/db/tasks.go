@@ -40,7 +40,6 @@ func (tsk *taskStorage) GetTasks(userUID string) (map[string]TaskDomain.Task, er
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	// ДОБАВИЛИ: WHERE user_uid = $1
 	rows, err := tsk.db.Query(ctx, "SELECT id, title, description, status, user_uid FROM tasks WHERE user_uid = $1", userUID)
 	if err != nil {
 		return map[string]TaskDomain.Task{}, err
@@ -63,7 +62,6 @@ func (tsk *taskStorage) CreateTask(task TaskDomain.Task, userUID string) (TaskDo
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	// ДОБАВИЛИ: user_uid в INSERT
 	var createdTask TaskDomain.Task
 	err := tsk.db.QueryRow(
 		ctx,
@@ -84,7 +82,7 @@ func (tsk *taskStorage) UpdateTask(task TaskDomain.Task, userUID string) (TaskDo
 	defer cancel()
 
 	var updatedTask TaskDomain.Task
-	// ДОБАВИЛИ: AND user_uid = $5 для проверки владельца
+
 	err := tsk.db.QueryRow(
 		ctx,
 		"UPDATE tasks SET title = $1, description = $2, status = $3 WHERE id = $4 AND user_uid = $5 RETURNING id, title, description, status, user_uid",
@@ -108,7 +106,6 @@ func (tsk *taskStorage) DeleteTask(taskID string, userUID string) (TaskDomain.Ta
 
 	var task TaskDomain.Task
 
-	// ДОБАВИЛИ: AND user_uid = $2 для проверки владельца
 	err := tsk.db.QueryRow(ctx, "SELECT id, title, description, status, user_uid FROM tasks WHERE id = $1 AND user_uid = $2", taskID, userUID).
 		Scan(&task.ID, &task.Title, &task.Description, &task.Status, &task.UserUID)
 	if err != nil {
@@ -118,7 +115,6 @@ func (tsk *taskStorage) DeleteTask(taskID string, userUID string) (TaskDomain.Ta
 		return TaskDomain.Task{}, err
 	}
 
-	// ДОБАВИЛИ: AND user_uid = $2 для безопасности
 	_, err = tsk.db.Exec(ctx, "DELETE FROM tasks WHERE id = $1 AND user_uid = $2", taskID, userUID)
 	if err != nil {
 		return TaskDomain.Task{}, err
